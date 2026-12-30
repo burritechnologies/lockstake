@@ -1489,6 +1489,94 @@ contract LockstakeEngineTest is DssTest {
         assertEq(sky.balanceOf(address(engine)), totalRefund);
     }
 
+
+
+    function _interleavedPartialTake(
+        uint256 id,
+        address buyer,
+        uint256 amount
+    ) internal {
+        (, uint256 price,,) = clip.getStatus(id);
+        uint256 dueBefore = clip.Due();
+
+        vm.prank(buyer);
+        clip.take(id, amount, type(uint256).max, buyer, "");
+
+        assertEq(clip.Due(), dueBefore - amount * price);
+    }
+
+    function _interleavedSettleAuction(
+        uint256 id,
+        address buyer,
+        address urn
+    ) internal returns (uint256 refund) {
+        uint256 inkBefore = _ink(ilk, urn);
+
+        (, , , uint256 lot,,,,) = clip.sales(id);
+
+        vm.prank(buyer);
+        clip.take(id, lot, type(uint256).max, buyer, "");
+
+        refund = _ink(ilk, urn) - inkBefore;
+    }
+
+    function testInterleavedPartialTakesAcrossTwoActiveAuctions() public {
+        address urn = _urnSetUp(false, false);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 500 * 10**45);
+        uint256 idA = _forceLiquidation(urn);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 1_000 * 10**45);
+        uint256 idB = dss.dog.bark(ilk, urn, address(this));
+
+        assertEq(engine.urnAuctions(urn), 2);
+
+        address buyer = address(889);
+        vm.prank(pauseProxy);
+        dss.vat.suck(address(0), buyer, 1_000 * 10**45);
+        vm.prank(buyer);
+        dss.vat.hope(address(clip));
+
+        uint256 partialAmount = 2_000 * 10**18;
+
+        _interleavedPartialTake(idA, buyer, partialAmount);
+        assertEq(engine.urnAuctions(urn), 2);
+
+        _interleavedPartialTake(idB, buyer, partialAmount);
+        assertEq(engine.urnAuctions(urn), 2);
+
+        _interleavedPartialTake(idA, buyer, partialAmount);
+        assertEq(engine.urnAuctions(urn), 2);
+
+        (, , , uint256 lotA,,,,) = clip.sales(idA);
+        (, , , uint256 lotB,,,,) = clip.sales(idB);
+
+        assertEq(lotA, 21_000 * 10**18);
+        assertEq(lotB, 23_000 * 10**18);
+
+        uint256 refundB = _interleavedSettleAuction(idB, buyer, urn);
+
+        uint256 remainingUrnCollateral = 50_000 * 10**18;
+
+        assertEq(engine.urnAuctions(urn), 1);
+        assertEq(_ink(ilk, urn), remainingUrnCollateral + refundB);
+        assertEq(lssky.balanceOf(urn), remainingUrnCollateral + refundB);
+
+        uint256 refundA = _interleavedSettleAuction(idA, buyer, urn);
+        uint256 totalRefund = refundA + refundB;
+        uint256 expectedCollateral = remainingUrnCollateral + totalRefund;
+
+        assertEq(engine.urnAuctions(urn), 0);
+        assertEq(_art(ilk, urn), 1_000 * 10**18);
+        assertEq(_ink(ilk, urn), expectedCollateral);
+        assertEq(dss.vat.gem(ilk, address(clip)), 0);
+        assertEq(lssky.balanceOf(urn), expectedCollateral);
+        assertEq(sky.balanceOf(address(engine)), expectedCollateral);
+        assertEq(clip.Due(), 0);
+    }
+
     function testFreeRefundedCollateralWhileAnotherAuctionActive() public {
         address urn = _urnSetUp(false, false);
 
