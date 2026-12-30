@@ -1489,6 +1489,67 @@ contract LockstakeEngineTest is DssTest {
         assertEq(sky.balanceOf(address(engine)), totalRefund);
     }
 
+    function testFreeRefundedCollateralWhileAnotherAuctionActive() public {
+        address urn = _urnSetUp(false, false);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 500 * 10**45);
+        uint256 id1 = _forceLiquidation(urn);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 1_000 * 10**45);
+        uint256 id2 = dss.dog.bark(ilk, urn, address(this));
+
+        (, uint256 rate,,,) = dss.vat.ilks(ilk);
+        uint256 wipeAmount = _divup(_art(ilk, urn) * rate, RAY);
+
+        deal(address(usds), address(this), wipeAmount, true);
+        usds.approve(address(engine), wipeAmount);
+        engine.wipeAll(address(this), 0);
+
+        engine.free(address(this), 0, address(this), 50_000 * 10**18);
+
+        address buyer = address(889);
+        vm.prank(pauseProxy);
+        dss.vat.suck(address(0), buyer, 1_000 * 10**45);
+        vm.prank(buyer);
+        dss.vat.hope(address(clip));
+
+        uint256 sold = 8_000 * 10**18;
+        uint256 burn = sold * engine.fee() / (WAD - engine.fee());
+        uint256 refund = 25_000 * 10**18 - sold - burn;
+
+        // Settle auction one, leaving auction two active.
+        vm.prank(buyer);
+        clip.take(id1, 25_000 * 10**18, type(uint256).max, buyer, "");
+
+        assertEq(engine.urnAuctions(urn), 1);
+        assertEq(_ink(ilk, urn), refund);
+        assertEq(lssky.balanceOf(urn), refund);
+
+        // Withdraw the returned collateral while auction two is active.
+        uint256 balanceBefore = sky.balanceOf(address(this));
+        uint256 freed = refund - refund * engine.fee() / WAD;
+
+        assertEq(engine.free(address(this), 0, address(this), refund), freed);
+        assertEq(sky.balanceOf(address(this)) - balanceBefore, freed);
+        assertEq(_ink(ilk, urn), 0);
+        assertEq(lssky.balanceOf(urn), 0);
+        assertEq(engine.urnAuctions(urn), 1);
+
+        // Settle auction two.
+        vm.prank(buyer);
+        clip.take(id2, 25_000 * 10**18, type(uint256).max, buyer, "");
+
+        assertEq(engine.urnAuctions(urn), 0);
+        assertEq(_art(ilk, urn), 0);
+        assertEq(_ink(ilk, urn), refund);
+        assertEq(lssky.balanceOf(urn), refund);
+        assertEq(lssky.totalSupply(), refund);
+        assertEq(sky.balanceOf(address(engine)), refund);
+        assertEq(dss.vat.gem(ilk, address(clip)), 0);
+    }
+
     function testCannotSelectDuringAuction() public {
         address urn = _urnSetUp(true, true);
 
