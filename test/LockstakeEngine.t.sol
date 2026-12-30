@@ -1405,6 +1405,90 @@ contract LockstakeEngineTest is DssTest {
         assertEq(sky.balanceOf(address(engine)), refund);
     }
 
+    function testWipeAllAndFreeDuringTwoActiveAuctions() public {
+        address urn = _urnSetUp(false, false);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 500 * 10**45);
+        uint256 id1 = _forceLiquidation(urn);
+
+        vm.prank(pauseProxy);
+        dss.dog.file(ilk, "hole", 1_000 * 10**45);
+        uint256 id2 = dss.dog.bark(ilk, urn, address(this));
+
+        assertEq(engine.urnAuctions(urn), 2);
+        assertEq(clip.kicks(), 2);
+        assertEq(_ink(ilk, urn), 50_000 * 10**18);
+        assertEq(_art(ilk, urn), 1_000 * 10**18);
+        assertEq(lssky.balanceOf(urn), 50_000 * 10**18);
+
+        (, uint256 rate,,,) = dss.vat.ilks(ilk);
+        uint256 art = _art(ilk, urn);
+        uint256 wipeAmount = _divup(art * rate, RAY);
+
+        deal(address(usds), address(this), wipeAmount, true);
+        usds.approve(address(engine), wipeAmount);
+
+        assertEq(engine.wipeAll(address(this), 0), wipeAmount);
+        assertEq(_art(ilk, urn), 0);
+
+        uint256 freeWad = 50_000 * 10**18;
+        uint256 expectedFreed = freeWad * (WAD - engine.fee()) / WAD;
+
+        assertEq(
+            engine.free(address(this), 0, address(this), freeWad),
+            expectedFreed
+        );
+
+        assertEq(_ink(ilk, urn), 0);
+        assertEq(lssky.balanceOf(urn), 0);
+        assertEq(engine.urnAuctions(urn), 2);
+
+        address buyer = address(889);
+
+        vm.prank(pauseProxy);
+        dss.vat.suck(address(0), buyer, 1_000 * 10**45);
+
+        vm.prank(buyer);
+        dss.vat.hope(address(clip));
+
+        uint256 sold = 8_000 * 10**18;
+        uint256 burn = sold * engine.fee() / (WAD - engine.fee());
+        uint256 refund = 25_000 * 10**18 - sold - burn;
+
+        // Settle the second auction first.
+        vm.expectEmit(true, true, true, true);
+        emit OnTake(urn, buyer, sold);
+        vm.expectEmit(true, true, true, true);
+        emit OnRemove(urn, sold, burn, refund);
+
+        vm.prank(buyer);
+        clip.take(id2, 25_000 * 10**18, type(uint256).max, buyer, "");
+
+        assertEq(engine.urnAuctions(urn), 1);
+        assertEq(_ink(ilk, urn), refund);
+        assertEq(lssky.balanceOf(urn), refund);
+
+        // Settle the first auction.
+        vm.expectEmit(true, true, true, true);
+        emit OnTake(urn, buyer, sold);
+        vm.expectEmit(true, true, true, true);
+        emit OnRemove(urn, sold, burn, refund);
+
+        vm.prank(buyer);
+        clip.take(id1, 25_000 * 10**18, type(uint256).max, buyer, "");
+
+        uint256 totalRefund = refund * 2;
+
+        assertEq(engine.urnAuctions(urn), 0);
+        assertEq(_art(ilk, urn), 0);
+        assertEq(_ink(ilk, urn), totalRefund);
+        assertEq(dss.vat.gem(ilk, address(clip)), 0);
+        assertEq(lssky.balanceOf(urn), totalRefund);
+        assertEq(lssky.totalSupply(), totalRefund);
+        assertEq(sky.balanceOf(address(engine)), totalRefund);
+    }
+
     function testCannotSelectDuringAuction() public {
         address urn = _urnSetUp(true, true);
 
