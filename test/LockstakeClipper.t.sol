@@ -410,7 +410,7 @@ contract LockstakeClipperTest is DssTest {
         assertEq(ink, 40 ether);
         assertEq(art, 100 ether);
 
-        uint256 snapshotId = vm.snapshotState();
+        uint256 snapshotId = vm.snapshot();
 
         clip.file("cuttee", address(0));
 
@@ -418,7 +418,7 @@ contract LockstakeClipperTest is DssTest {
 
         assertFalse(cuttee.dripCalled());
 
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
 
         vm.prank(ali); dss.dog.bark(ilk, address(this), address(ali));
 
@@ -919,7 +919,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(123),
             data: "aaa"
         });
-        uint256 snapshotId = vm.snapshotState();
+        uint256 snapshotId = vm.snapshot();
         // This one won't revert as has empty data
         vm.prank(ali); clip.take({
             id:  1,
@@ -928,7 +928,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(123),
             data: ""
         });
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
         // The following ones won't revert as are the forbidden addresses and the clipperCall will be ignored
         vm.prank(ali); clip.take({
             id:  1,
@@ -937,7 +937,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(dss.dog),
             data: "aaa"
         });
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
         vm.prank(ali); clip.take({
             id:  1,
             amt: 11 ether,
@@ -945,7 +945,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(dss.vat),
             data: "aaa"
         });
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
         vm.prank(ali); clip.take({
             id:  1,
             amt: 11 ether,
@@ -953,7 +953,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(engine),
             data: "aaa"
         });
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
         vm.prank(ali); clip.take({
             id:  1,
             amt: 11 ether,
@@ -961,7 +961,7 @@ contract LockstakeClipperTest is DssTest {
             who: address(cuttee),
             data: "aaa"
         });
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
         clip.file("cuttee", address(0));
         vm.expectRevert();
         vm.prank(ali); clip.take({
@@ -1074,7 +1074,7 @@ contract LockstakeClipperTest is DssTest {
         assertFalse(cuttee.cutCalled());
         assertEq(cuttee.cutValue(), 0);
 
-        uint256 snapshotId = vm.snapshotState();
+        uint256 snapshotId = vm.snapshot();
 
         clip.file("cuttee", address(0));
 
@@ -1090,7 +1090,7 @@ contract LockstakeClipperTest is DssTest {
         assertFalse(cuttee.cutCalled());
         assertEq(cuttee.cutValue(), 0);
 
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
 
         // Bid to purchase entire lot less than tab (~2.5 * 40 ~= 100 < 110)
         vm.prank(ali); clip.take({

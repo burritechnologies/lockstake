@@ -59,7 +59,7 @@ contract LockstakeClipperUpdateTest is DssTest {
     }
 
     function setUp() public {
-        vm.createSelectFork(vm.envString("ETH_RPC_URL"));
+        vm.createSelectFork(vm.envString("ETH_RPC_URL"), 23534263);
 
         dss = MCD.loadFromChainlog(LOG);
 
@@ -220,7 +220,7 @@ contract LockstakeClipperUpdateTest is DssTest {
         (,,, dirt2) = dss.dog.ilks(ilk);
         assertGt(dirt2, dirt1);
 
-        uint256 snapshotId = vm.snapshotState();
+        uint256 snapshotId = vm.snapshot();
 
         (, uint256 tab,, uint256 lot,,,,) = newClip.sales(salesId);
         vm.prank(pauseProxy); dss.vat.suck(address(0), address(this), tab);
@@ -230,7 +230,7 @@ contract LockstakeClipperUpdateTest is DssTest {
         (,,, dirt3) = dss.dog.ilks(ilk);
         assertEq(dirt3, dirt1);
 
-        vm.revertToState(snapshotId);
+        vm.revertTo(snapshotId);
 
         vm.warp(block.timestamp + clip.tail() + 1);
 

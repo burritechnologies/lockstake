@@ -37,7 +37,7 @@ contract LockstakeCappedOsmWrapperTest is DssTest {
     address constant LOG = 0xdA0Ab1e0017DEbCd72Be8599041a2aa3bA7e740F;
 
     function setUp() public {
-        vm.createSelectFork(vm.envString("ETH_RPC_URL"));
+        vm.createSelectFork(vm.envString("ETH_RPC_URL"), 23534263);
 
         dss = MCD.loadFromChainlog(LOG);
         pauseProxy = dss.chainlog.getAddress("MCD_PAUSE_PROXY");
